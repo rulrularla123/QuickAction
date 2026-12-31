@@ -1,0 +1,16 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+export CACHE="${CACHE:-$PWD/.cache}"
+mkdir -p "$CACHE"
+swiftc -module-cache-path "$CACHE" -target arm64-apple-macosx15.0 Sources/{Language,Tools,Chat,GameChat,Dialogue,Budget,LocalChat,Names}.swift Tests/Check.swift -o "$CACHE/qa-check"
+cp Resources/GameChat.txt Resources/cmudict.dict "$CACHE/"
+"$CACHE/qa-check"
+swiftc -O -module-cache-path "$CACHE" -target arm64-apple-macosx15.0 Sources/Tools.swift Tests/SmallText.swift -o "$CACHE/qa-small"
+"$CACHE/qa-small"
+swiftc -module-cache-path "$CACHE" -target arm64-apple-macosx15.0 Sources/{Language,Tools,Chat,GameChat,Dialogue,Budget,LocalChat,Names}.swift Tests/ChatCheck.swift -o "$CACHE/QuickActionChatCheck"
+"$CACHE/QuickActionChatCheck"
+swiftc -module-cache-path "$CACHE" -target arm64-apple-macosx15.0 Sources/{Language,Tools,Chat,GameChat,Dialogue,Budget,LocalChat,Names}.swift Tests/BudgetCheck.swift -o "$CACHE/qa-budget"
+"$CACHE/qa-budget"
+swiftc -module-cache-path "$CACHE" -target arm64-apple-macosx15.0 Sources/{Language,Tools,Chat,GameChat,Dialogue,Budget,LocalChat,Names}.swift Tests/ConversationCheck.swift -o "$CACHE/qa-conversation"
+"$CACHE/qa-conversation"

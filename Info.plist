@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>QuickAction</string>
+<key>CFBundleIdentifier</key><string>local.quickaction.palette</string>
+<key>CFBundleName</key><string>QuickAction</string>
+<key>CFBundleDisplayName</key><string>QuickAction</string>
+<key>CFBundleVersion</key><string>13</string>
+<key>CFBundleShortVersionString</key><string>1.6</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleIconFile</key><string>QuickAction.icns</string>
+<key>CFBundleDevelopmentRegion</key><string>ko</string>
+<key>LSUIElement</key><true/>
+<key>LSMinimumSystemVersion</key><string>15.0</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSServices</key><array><dict>
+<key>NSMenuItem</key><dict><key>default</key><string>QuickAction으로 열기</string></dict>
+<key>NSMessage</key><string>fromSelection</string>
+<key>NSPortName</key><string>QuickAction</string>
+<key>NSSendTypes</key><array><string>public.utf8-plain-text</string><string>NSStringPboardType</string></array>
+</dict></array>
+</dict></plist>

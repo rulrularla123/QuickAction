@@ -1,0 +1,76 @@
+import AppKit
+@main struct Test {
+@MainActor static func main() async throws {
+precondition(Lang.detect("I am here")==Lang.en && Lang.detect("한글")==Lang.ko && Lang.detect("明日は雨")==Lang.ja)
+let en=Reading.english("Hello, how are you? Nice to meet you.")
+let jp=Reading.japanese("こんにちは。駅はどこですか？明日は東京に行きます。")
+print(en,jp)
+precondition(en.notation.contains("hə") && en.sound.contains("헬로"))
+precondition(jp.notation.contains("eki") && jp.sound.contains("에키"))
+precondition(Utility.converted("32°F")=="0 °C")
+precondition(Utility.currency("$1,234.56")?.0==1234.56 && Utility.currency("JPY 12")?.1=="JPY" && Utility.currency("$1,1")==nil)
+precondition(Utility.tidy("{\"a\":1}").contains("\n"))
+precondition(Utility.summary("A first sentence. Two test words. Two more words.").contains("•"))
+for x in [-1920,0] {
+    let screen=NSRect(x:x,y:-200,width:1920,height:1060)
+    for pt in [CGPoint(x:x,y:-200),CGPoint(x:x+1340,y:280),CGPoint(x:x+1920,y:860)] {
+        let box=PopPolicy.place(at:pt,size:CGSize(width:218,height:40),screen:screen,bar:true)
+        precondition(screen.contains(box) && !box.insetBy(dx:-10,dy:-10).contains(pt))
+    }
+}
+let when=Date()
+var thread=ThreadBuffer()
+for i in 1...5 { thread.append(String(repeating:"a",count:430),String(i),at:when) }
+precondition(thread.turns.map(\.translation)==["3","4","5"] && thread.turns[0].original.count==320)
+precondition(thread.active(when.addingTimeInterval(600)).isEmpty)
+thread.append("a","b",at:when.addingTimeInterval(600))
+precondition(thread.turns.count==1)
+precondition(ChatPlan.direction("ㄱㄱ ㅈㅈ",preferred:.ja)==(.ko,.ja))
+precondition(ChatPlan.direction("jg no f, peel for adc pls. mb",preferred:.en)==(.en,.ko))
+precondition(ChatPlan.direction("どんまい",preferred:.en)==(.ja,.ko))
+var plan=ChatPlan(source:.en,target:.ko,style:.game,model:.luna,focus:"no f",background:"롤",turns:thread.turns)
+let req=try plan.request("dummy-test-key")
+let obj=try JSONSerialization.jsonObject(with:req.httpBody!) as! [String:Any]
+let msgs=obj["messages"] as! [[String:String]]
+precondition(obj["store"] as? Bool==false && msgs.count==2 && msgs.last?["role"]=="user")
+precondition(!String(decoding:req.httpBody!,as:UTF8.self).contains("dummy-test-key"))
+let data=try JSONSerialization.jsonObject(with:Data(msgs[1]["content"]!.utf8)) as! [String:Any]
+precondition(data["focus"] as? String=="no f" && data["context"] as? String=="롤" && (data["previous"] as? [Any])?.count==1)
+precondition(GameChat.all.count >= 300)
+precondition(GameChat.all.allSatisfy{!$0.group.isEmpty && !$0.english.isEmpty && !$0.korean.isEmpty})
+let slang=GameChat.matches("JG no F, peel for ADC pls. mb")
+print("Game glossary",GameChat.all.count,"calls",GameChat.index.count,"forms",slang.map(\.english))
+precondition(slang.map(\.english)==["jg no f","peel for adc","pls","mb"])
+precondition(GameChat.matches("he’s ONE!!").first?.english=="he's one")
+precondition(GameChat.matches("원딜 봐줘").first?.english=="peel for adc")
+precondition(GameChat.matches("ㅈㄱㅊㅇ").first?.english=="jg diff")
+precondition(GameChat.matches("last one").count==2 && GameChat.matches("lfg").count==2)
+precondition(GameChat.matches("different fluffy umbrella sent").isEmpty)
+precondition(GameChat.search("노플",group:"롤").contains{$0.english=="jg no f"})
+precondition(GameChat.search("flash",group:"FPS").allSatisfy{$0.group=="FPS"})
+precondition(GameChat.matches("nt gg mb wp ty ff lol mid",limit:5).count==5)
+precondition(ChatPlan.direction("swing with me",preferred:.en)==(.en,.ko))
+let prompt=msgs[0]["content"] ?? ""
+precondition(prompt.contains("[롤] no f") && !prompt.contains("peel for adc"))
+plan.style = .casual
+let casual=try plan.request("dummy")
+let casualBody=String(decoding:casual.httpBody!,as:UTF8.self)
+precondition(!casualBody.contains("[롤] no f"))
+print("PASS English/Korean calls, slang boundaries, ambiguity, scoped hints")
+plan.background=String(repeating:"가",count:801)
+precondition((try? plan.request("dummy"))==nil)
+let r=ChatResponse(choices:[.init(message:.init(content:#"{"translation":"노플","note":"점멸 없음"}"#),finish_reason:"stop")],usage:nil)
+let decoded=try r.answer()
+precondition(decoded.translation=="노플")
+precondition((try? ChatResponse(choices:[],usage:nil).answer())==nil)
+print("PASS placement, context, language, request & answer")
+let image=NSImage(size:NSSize(width:900,height:110))
+image.lockFocus()
+NSColor.white.setFill();NSRect(x:0,y:0,width:900,height:110).fill()
+("QuickAction 2026" as NSString).draw(at:NSPoint(x:35,y:20),withAttributes:[.font:NSFont.systemFont(ofSize:52),.foregroundColor:NSColor.black])
+image.unlockFocus()
+let ocr=try Utility.recognize(image.tiffRepresentation!)
+print("OCR",ocr)
+precondition(ocr.contains("2026"))
+print("PASS")
+}}
