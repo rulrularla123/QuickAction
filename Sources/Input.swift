@@ -98,12 +98,8 @@ extension Quick {
                 guard ticket==self.job else{return}
                 guard let data else{self.diagnose("region-cancelled");return}
                 self.diagnose("region-received")
-                // Let the system selection overlay finish returning focus.
-                let point=NSEvent.mouseLocation
-                DispatchQueue.main.asyncAfter(deadline:.now()+0.16){
-                    guard ticket==self.job else{return}
-                    self.recognize(data,at:point,region:true,discord:discord)
-                }
+                // Start recognition as soon as the system has finished writing the PNG.
+                self.recognize(data,at:NSEvent.mouseLocation,region:true,discord:discord)
             }
         }
         do{
@@ -132,7 +128,8 @@ extension Quick {
         }
         recognitionTask?.cancel()
         recognitionTask=Task {
-            let page=await RegionReader.shared.read(data)
+            let start=ProcessInfo.processInfo.systemUptime
+            let page=await RegionReader.shared.read(data,extra:Names.custom(savedNames))
             guard !Task.isCancelled,token==job else{return}
             recognitionTask=nil
             busy=false
@@ -140,7 +137,7 @@ extension Quick {
                 regionFailure("글자가 보이지 않아요. 글자 주위에 여백을 조금 남겨 선택해 주세요.");return
             }
             guard value.utf8.count<=120000 else{regionFailure("글자가 너무 많아요. 일부만 선택해 주세요.");return}
-            diagnose("ocr-read")
+            diagnose("ocr-read-ms=\(Int((ProcessInfo.processInfo.systemUptime-start)*1000))")
             load(value,immediate:true,at:point,region:region,discord:discord,layout:page)
         }
     }

@@ -436,7 +436,7 @@ struct Palette:View {
                 Text("원문을 유지할 이름").font(.caption.weight(.medium))
                 TextField("닉네임, 사람, 게임, 서비스 이름",text:$q.savedNames,axis:.vertical)
                     .textFieldStyle(.roundedBorder).lineLimit(1...4)
-                Text("자동으로 놓치는 이름은 쉼표로 구분해 주세요. 이 Mac에만 저장합니다.").font(.caption).fixedSize(horizontal:false,vertical:true)
+                Text("쉼표로 구분하세요. 화면에서 이름을 읽고 번역할 때 참고하며 목록은 이 Mac에만 저장합니다.").font(.caption).fixedSize(horizontal:false,vertical:true)
                 Toggle("채팅 문맥 자동 AI · 유료",isOn:$q.autoChat).toggleStyle(.switch).controlSize(.small)
                 Text(q.budgetSummary).font(.callout.weight(.medium)).monospacedDigit()
                 ProgressView(value:min(1,Double(q.budget.used)/Double(MonthlyBudget.limit)))
@@ -450,7 +450,7 @@ struct Palette:View {
                 Text("클릭과 드래그는 상시 감지하지 않습니다.").font(.caption)
             }.padding(3)
         }
-        HStack {Text("QuickAction 1.6").foregroundStyle(.secondary);Spacer();Button("앱 종료"){q.quit()}}.font(.caption)
+        HStack {Text("QuickAction 1.7").foregroundStyle(.secondary);Spacer();Button("앱 종료"){q.quit()}}.font(.caption)
     }
 }
 #if !PANEL_SMOKE_TEST

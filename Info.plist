@@ -5,8 +5,8 @@
 <key>CFBundleIdentifier</key><string>local.quickaction.palette</string>
 <key>CFBundleName</key><string>QuickAction</string>
 <key>CFBundleDisplayName</key><string>QuickAction</string>
-<key>CFBundleVersion</key><string>13</string>
-<key>CFBundleShortVersionString</key><string>1.6</string>
+<key>CFBundleVersion</key><string>14</string>
+<key>CFBundleShortVersionString</key><string>1.7</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIconFile</key><string>QuickAction.icns</string>
 <key>CFBundleDevelopmentRegion</key><string>ko</string>

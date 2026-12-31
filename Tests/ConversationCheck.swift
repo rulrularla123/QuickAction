@@ -33,6 +33,16 @@ import Foundation
     precondition(LocalChat.invitation("Steam에서 같이 Minecraft 할래?",source:.ko,target:.ja,style:.casual,extra:[])=="Steamで一緒にMinecraftやらない？")
     precondition(LocalChat.invitation("Discord에서 같이 Elden Ring 하자!",source:.ko,target:.en,style:.casual,extra:[])=="Let's play Elden Ring together on Discord!")
     precondition(LocalChat.invitation("Steamで一緒にMinecraftをやろう！",source:.ja,target:.ko,style:.casual,extra:[])=="Steam에서 같이 Minecraft 하자!")
+    let spelling=Names.Spelling.standard
+    precondition(spelling.repair("CLaude Sonnet 5.6과 OpenAl")=="Claude Sonnet 5.6과 OpenAI")
+    precondition(spelling.repair("OpenAlでCLaudeを使う")=="OpenAIでClaudeを使う")
+    for untouched in ["@CLaude","https://example.org/CLaude","someone@CLaude.com","#OpenAl","CLaudeTools","CLAUDE","line","Line","openai","This is a test","M1necraft42"] {
+        precondition(spelling.repair(untouched)==untouched)
+    }
+    let custom=Names.Spelling(extra:["SkyWolf","IIlya","Illya"])
+    precondition(custom.repair("SkyWoIfとIlIya")=="SkyWolfとIlIya")
+    let jp=Names("さくらさん、DiscordでAlexと田中さんに会った。")
+    precondition(jp.originals==["さくら","Discord","Alex","田中"] && jp.restore(jp.masked)=="さくらさん、DiscordでAlexと田中さんに会った。")
     let orig="Tell Alex to join @sky_42 on Discord."
     let n=Names(orig)
     print("Masked",n.masked)

@@ -2,9 +2,10 @@ import AppKit
 import Vision
 import NaturalLanguage
 struct OCRPage {
-    let text:String
+    var text:String
     var wrapped=Set<Int>()
     var separated=Set<Int>()
+    var confidence:Float=1
 }
 enum Utility {
     static func code(_ s:String)->Bool{
@@ -71,11 +72,11 @@ enum Utility {
         return nil
     }
     // Pad tightly cropped chat lines, normalize dark themes and retain tiny punctuation.
-    static func prepare(_ data:Data)->CGImage? {
+    static func prepare(_ data:Data,scaleHint:Double?=nil)->CGImage? {
         guard let src=CGImageSourceCreateWithData(data as CFData,nil),
               let image=CGImageSourceCreateImageAtIndex(src,0,nil) else{return nil}
         let width=image.width,height=image.height
-        let scale=min(3600.0/Double(max(width,height)),height<=520 ? 2.0:1.25)
+        let scale=min(3600.0/Double(max(width,height)),scaleHint ?? (height<=520 ? 2.0:1.25))
         let w=max(1,Int(Double(width)*scale)),h=max(1,Int(Double(height)*scale))
         let pad=20
         guard let c=CGContext(data:nil,width:w+pad*2,height:h+pad*2,bitsPerComponent:8,bytesPerRow:0,space:CGColorSpaceCreateDeviceGray(),bitmapInfo:CGImageAlphaInfo.none.rawValue),let bytes=c.data else{return image}
@@ -85,20 +86,16 @@ enum Utility {
         c.draw(image,in:CGRect(x:pad,y:pad,width:w,height:h))
         let pixels=bytes.assumingMemoryBound(to:UInt8.self)
         let stride=c.bytesPerRow
-        var bins=[Int](repeating:0,count:256)
-        for y in pad..<pad+h {
+        // Sample the background instead of counting every enlarged pixel.
+        var dark=0,samples=0
+        for y in Swift.stride(from:pad,to:pad+h,by:max(1,h/60)) {
             let row=pixels.advanced(by:y*stride+pad)
-            for x in 0..<w {bins[Int(row[x])]+=1}
-        }
-        func percentile(_ fraction:Double)->Int{
-            var total=0
-            for n in 0...255 {
-                total+=bins[n]
-                if total>Int(Double(w*h)*fraction){return n}
+            for x in Swift.stride(from:0,to:w,by:max(1,w/100)) {
+                if row[x]<115 {dark+=1}
+                samples+=1
             }
-            return 255
         }
-        let invert=percentile(0.5)<115
+        let invert=dark*2>samples
         if invert {
             for y in pad..<pad+h {
                 let row=pixels.advanced(by:y*stride+pad)
@@ -108,19 +105,26 @@ enum Utility {
         return c.makeImage()
     }
     static let visionLanguages=["ko-KR","en-US","ja-JP","zh-Hans","de-DE","fr-FR","es-ES"]
-    static func readOCR(_ image:CGImage,_ languages:[String],_ correct:Bool,_ detect:Bool)throws->OCRPage{
+    private static let supported:Set<String> = {
+        let request=VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        return Set((try? request.supportedRecognitionLanguages()) ?? visionLanguages)
+    }()
+    static func readOCR(_ image:CGImage,_ languages:[String],_ correct:Bool,_ detect:Bool,words:[String]=[])throws->OCRPage{
         let request=VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.minimumTextHeight=0.003
         request.usesLanguageCorrection=correct
-        let supported=try request.supportedRecognitionLanguages()
+        if correct {request.customWords=words}
         request.recognitionLanguages=languages.filter{supported.contains($0)}
         request.automaticallyDetectsLanguage=detect
         try VNImageRequestHandler(cgImage:image).perform([request])
         // Vision may split the small timestamp from the nickname on its left.
+        var confidence:Float=1
         let tokens=(request.results ?? []).compactMap{item -> (CGRect,String)? in
-            guard let value=item.topCandidates(1).first?.string else{return nil}
-            return (item.boundingBox,value)
+            guard let value=item.topCandidates(1).first else{return nil}
+            confidence=min(confidence,value.confidence)
+            return (item.boundingBox,value.string)
         }.sorted{$0.0.midY > $1.0.midY}
         var rows=[[(CGRect,String)]]()
         for token in tokens {
@@ -130,6 +134,7 @@ enum Utility {
         }
         let strings=rows.map{row in row.sorted{$0.0.minX<$1.0.minX}.map{$0.1}.joined(separator:" ")}
         var page=OCRPage(text:strings.joined(separator:"\n"))
+        page.confidence=confidence
         let bounds=rows.map{$0.reduce(CGRect.null){$0.union($1.0)}}
         for i in bounds.indices.dropFirst(){
             let prev=bounds[i-1],next=bounds[i]
@@ -144,23 +149,51 @@ enum Utility {
         return page
     }
     static func recognize(_ data:Data)throws->String {try recognizePage(data).text}
-    static func recognizePage(_ data:Data)throws->OCRPage{
+    static func suspectJapanese(_ s:String)->Bool {
+        s.range(of:#"近ぼ(?:う|っ|ん)|近ぶ|ライプ(?:に行|会場|配信)|[ぁ-ヿ][|<>][ぁ-ヿ]"#,options:.regularExpression) != nil
+    }
+    static func recognizePage(_ data:Data,extra:[String]=[])throws->OCRPage{
         guard let image=prepare(data) else{return OCRPage(text:"")}
-        let languages=visionLanguages
-        let auto=try readOCR(image,languages,false,true)
-        if auto.text.isEmpty {
-            return try readOCR(image,languages,true,true)
+        let words=Array(extra.prefix(150))+Names.common
+        var page=try readOCR(image,visionLanguages,false,true)
+        if page.text.isEmpty {
+            page=try readOCR(image,visionLanguages,true,true,words:words)
         }
-        // A few Korean syllables beside English can be misread as Latin letters.
-        // Require agreement on part of the English before accepting a mixed result.
-        if auto.text.count<=180,auto.text.allSatisfy({$0.isASCII}),auto.text.contains(" "),
+        guard !Task.isCancelled,!page.text.isEmpty else{return page}
+        let s=page.text
+        let ascii=s.utf8.allSatisfy{$0<128}
+        let kana=s.range(of:"[ぁ-ヿ]",options:.regularExpression) != nil
+        let suspicious=s.range(of:#"[|=<>\\]|\b[A-Z][0-9]\b|(?:^|\s)[b-hj-zB-HJ-Z](?=\s)|(?:[a-z][A-Z]){2}"#,options:.regularExpression) != nil
+        let short=s.count<=180
+        let oddJapanese=kana && suspectJapanese(s)
+        // A Japanese sentence between two Latin names can be misread as
+        // pure ASCII. Accept the alternate read only if it restores kana
+        // and retains complete Latin words and the row count.
+        let names=words.filter{s.contains($0)}
+        if (kana && (oddJapanese || page.confidence<0.45)) ||
+            (ascii && short && !names.isEmpty && (suspicious || s.contains("&") || page.confidence<0.5 || s.contains("#"))) {
+            if let retryImage=kana ? prepare(data,scaleHint:2.75):image,
+               let alt=try? readOCR(retryImage,["ja-JP","en-US"],true,false,words:words),
+               alt.text.range(of:"[ぁ-ヿ].*[ぁ-ヿ]",options:.regularExpression) != nil,
+               alt.text.filter({$0=="\n"}).count==s.filter({$0=="\n"}).count,
+               alt.confidence>=0.5, names.allSatisfy({alt.text.contains($0)}),
+               alt.text.count>=s.count*2/3,alt.text.count<=s.count*3/2+2,
+               !suspectJapanese(alt.text), !kana || oddJapanese || alt.confidence>page.confidence {
+                page=alt
+            }
+        }
+        if !Task.isCancelled,page.text==s,ascii,short,s.contains(" "),
+           (page.confidence<0.5 || suspicious || s.count<15),
            let mixed=try? readOCR(image,["ko-KR","en-US"],false,false),
+           names.allSatisfy({mixed.text.contains($0)}),
            mixed.text.filter({$0 >= "가" && $0 <= "힣"}).count>=2,
-           Set(auto.text.lowercased().split(whereSeparator:{$0.isWhitespace}).filter{$0.count>=3})
+           Set(s.lowercased().split(whereSeparator:{$0.isWhitespace}).filter{$0.count>=3})
                 .isDisjoint(with:mixed.text.lowercased().split(whereSeparator:{$0.isWhitespace})) == false {
-            return mixed
+            page=mixed
         }
-        return auto
+        let spelling=extra.isEmpty ? Names.Spelling.standard:Names.Spelling(extra:extra)
+        page.text=spelling.repair(page.text)
+        return page
     }
 }
 actor FX {
@@ -186,9 +219,18 @@ actor FX {
 actor RegionReader {
     static let shared=RegionReader()
     private var started=false
-    func warm(){
+    // Warmup must not hold this actor while the first real capture is queued.
+    // Try fixed Japanese recognition during model loading, never use a
+    // Latin-only recognizer to guess CJK text.
+    private var warming=false
+    func warm() async {
         guard !started else{return}
         started=true
+        warming=true
+        await Task.detached(priority:.userInitiated){ Self.prime() }.value
+        warming=false
+    }
+    private static func prime(){
         autoreleasepool {
             guard let canvas=CGContext(data:nil,width:280,height:64,bitsPerComponent:8,bytesPerRow:0,space:CGColorSpaceCreateDeviceGray(),bitmapInfo:CGImageAlphaInfo.none.rawValue) else{return}
             canvas.setFillColor(gray:1,alpha:1)
@@ -200,9 +242,24 @@ actor RegionReader {
             if let image=canvas.makeImage(){_=try? Utility.readOCR(image,Utility.visionLanguages,false,true)}
         }
     }
-    func read(_ data:Data)->OCRPage?{
+    func read(_ data:Data,extra:[String]=[])->OCRPage?{
         started=true
         guard !Task.isCancelled else{return nil}
-        return autoreleasepool {try? Utility.recognizePage(data)}
+        return autoreleasepool {
+            if warming,let image=Utility.prepare(data),
+               var jp=try? Utility.readOCR(image,["ja-JP","en-US"],false,false),
+               jp.confidence>=0.9,!Utility.suspectJapanese(jp.text),
+               jp.text.range(of:"[ぁ-ヿ].*[ぁ-ヿ]",options:.regularExpression) != nil {
+                jp.text=Names.Spelling(extra:extra).repair(jp.text)
+                return jp
+            }
+            guard !Task.isCancelled else{return nil}
+            do {return try Utility.recognizePage(data,extra:extra)}
+            catch {
+                // Retry once with a fresh request on a transient Vision error.
+                guard !Task.isCancelled else{return nil}
+                return try? Utility.recognizePage(data,extra:extra)
+            }
+        }
     }
 }
